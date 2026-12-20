@@ -2,19 +2,19 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>체스 오프닝 트리</title>
-  <script src="./node_modules/chess.js/chess.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
   <style>
-    *{box-sizing:border-box;user-select:none}
-    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0f1117;color:#f1f5f9;font-family:'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;font-size:12px}
+    *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+    html,body{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;-webkit-text-size-adjust:100%;background:#0f1117;color:#f1f5f9;font-family:'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;font-size:12px}
     button,input,textarea{font-family:inherit;color:inherit}
-    input,textarea{user-select:text}
-    button{cursor:pointer;background:transparent;border:1px solid transparent;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
+    input,textarea{user-select:text;-webkit-user-select:text}
+    button{cursor:pointer;background:transparent;border:1px solid transparent;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap;touch-action:manipulation}
     button:disabled{opacity:.35;pointer-events:none}
 
     /* 상단 단일 툴바 */
-    .bar{position:fixed;top:10px;left:10px;right:10px;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;flex-wrap:wrap}
+    .bar{position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;flex-wrap:wrap}
     .grp{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px;background:#181b24;border:1px solid #2a2f3d;border-radius:10px}
     .sep{width:1px;height:16px;background:#2a2f3d;margin:0 2px}
     .brand{font-weight:800;font-size:13px;padding:0 8px 0 6px;color:#f1f5f9;display:flex;align-items:center;gap:6px}
@@ -46,22 +46,26 @@
     .btn-merge.on .dot{background:#34d399}
 
     /* 캔버스 */
-    #vp{position:relative;width:100vw;height:100vh;overflow:hidden;background:#0f1117;cursor:grab}
+    #vp{position:relative;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:#0f1117;cursor:grab;touch-action:none;overscroll-behavior:none;-webkit-touch-callout:none}
     #vp.pan{cursor:grabbing}
     #vp.sel{cursor:crosshair}
     #vp.busy #nodes,#vp.busy #labels{pointer-events:none}
-    #world{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
+    #world{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform;touch-action:none}
     #edges{position:absolute;top:0;left:0;overflow:visible;pointer-events:none}
     #marquee{position:absolute;z-index:25;display:none;border:1px solid #60a5fa;background:rgba(59,130,246,.16);pointer-events:none}
 
+    /* 로드 오류 안내 */
+    #load-err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fca5a5;font-size:13px;font-weight:700;line-height:1.5;pointer-events:none}
+    #load-err.on{display:flex}
+
     /* 보드 노드 (정확히 240×266px, GPU translate3d 위치 지정) */
-    .node{position:absolute;top:0;left:0;width:240px;height:266px;display:flex;flex-direction:column;background:#181b24;border:2px solid #2a2f3d;border-radius:12px;contain:layout style paint;z-index:10}
+    .node{position:absolute;top:0;left:0;width:240px;height:266px;display:flex;flex-direction:column;background:#181b24;border:2px solid #2a2f3d;border-radius:12px;contain:layout style paint;z-index:10;touch-action:none}
     .node:hover{border-color:#475569;z-index:20}
     .node.msel{border-color:#34d399;z-index:25}
     .node.sel{border-color:#3b82f6;z-index:30}
     .node.culled{display:none}
 
-    .nhdr{height:30px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:#141720;border-bottom:1px solid #262b3b;border-radius:10px 10px 0 0;cursor:move}
+    .nhdr{height:30px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:#141720;border-bottom:1px solid #262b3b;border-radius:10px 10px 0 0;cursor:move;touch-action:none}
     .nhdr-l{display:flex;align-items:center;gap:6px;min-width:0}
     .tdot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
     .tdot.w{background:#f1f5f9;border:1px solid #94a3b8}
@@ -71,9 +75,9 @@
     .has-memo .mdot{display:inline-block}
 
     /* 8×8 체스판 (내부 정확히 216×216 → 칸당 27×27px 정수) */
-    .bwrap{flex:1;display:flex;align-items:center;justify-content:center}
-    .grid{display:grid;grid-template-columns:repeat(8,27px);grid-template-rows:repeat(8,27px);width:216px;height:216px;box-sizing:content-box;border:1px solid #334155;border-radius:6px;overflow:hidden}
-    .sq{position:relative;width:27px;height:27px;background-repeat:no-repeat;background-position:center;background-size:88% 88%;cursor:pointer}
+    .bwrap{flex:1;display:flex;align-items:center;justify-content:center;touch-action:none}
+    .grid{display:grid;grid-template-columns:repeat(8,27px);grid-template-rows:repeat(8,27px);width:216px;height:216px;box-sizing:content-box;border:1px solid #334155;border-radius:6px;overflow:hidden;touch-action:none}
+    .sq{position:relative;width:27px;height:27px;background-repeat:no-repeat;background-position:center;background-size:88% 88%;cursor:pointer;touch-action:none}
     .sq.l{background-color:#b7c0d8}
     .sq.d{background-color:#5d6b8a}
     .sq.lm.l{background-color:#d9d078}
@@ -102,7 +106,7 @@
     .sq.bK{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 45 45'%3E%3Cg fill='none' stroke='%23090b10' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22.5 11.63V6M20 8h5'/%3E%3Cpath d='M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5' fill='%23181c26' stroke-linecap='butt'/%3E%3Cpath d='M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z' fill='%23181c26'/%3E%3Cpath d='M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0' stroke='%23e2e8f0' stroke-width='1.2'/%3E%3C/g%3E%3C/svg%3E")}
 
     /* 간선 배지 (translate3d 기반) */
-    .badge{position:absolute;top:0;left:0;min-width:92px;padding:6px 11px;border-radius:9px;background:#1a1f2c;border:2px solid #3b445e;color:#f1f5f9;display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;cursor:pointer;z-index:16;contain:layout style paint}
+    .badge{position:absolute;top:0;left:0;min-width:92px;padding:6px 11px;border-radius:9px;background:#1a1f2c;border:2px solid #3b445e;color:#f1f5f9;display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;cursor:pointer;z-index:16;contain:layout style paint;touch-action:none}
     .badge:hover{border-color:#94a3b8;z-index:26}
     .badge.sel{border-color:#3b82f6;z-index:28}
     .badge.culled{display:none}
@@ -110,8 +114,8 @@
     .btag{font-size:11px;font-weight:600;color:#cbd5e1;background:#262d3f;padding:1px 6px;border-radius:4px;line-height:1.25;max-width:140px;overflow:hidden;text-overflow:ellipsis}
 
     /* 줌 컨트롤 */
-    .zoom{position:fixed;bottom:12px;left:12px;z-index:40;display:flex;align-items:center;gap:2px;padding:3px;background:#181b24;border:1px solid #2a2f3d;border-radius:10px}
-    .zoom button{min-width:28px;height:28px;padding:0 6px;color:#cbd5e1}
+    .zoom{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:12px;z-index:40;display:flex;align-items:center;gap:2px;padding:3px;background:#181b24;border:1px solid #2a2f3d;border-radius:10px}
+    .zoom button{min-width:30px;height:30px;padding:0 6px;color:#cbd5e1}
     .zoom button:hover{background:#252a38}
     #z-reset{font-family:monospace;color:#f1f5f9}
 
@@ -127,10 +131,10 @@
     .pill-turn-b{background:#242938;color:#e2e8f0;border-color:#3a4259}
     .pill-mate{background:#3b1a22;color:#fca5a5;border-color:#7f1d1d}
     #i-title{font-size:15px;font-weight:800;color:#f1f5f9;margin:4px 0 0}
-    #btn-close-insp{width:28px;height:28px;padding:0;font-size:15px;color:#94a3b8}
+    #btn-close-insp{width:30px;height:30px;padding:0;font-size:16px;color:#94a3b8}
     #btn-close-insp:hover{background:#262b3b;color:#fff}
 
-    .ibody{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:14px}
+    .ibody{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:14px;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
     .lbl-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
     .lbl{font-size:11px;font-weight:700;color:#94a3b8}
     .link{font-size:11px;font-weight:700;color:#60a5fa;padding:1px 4px}
@@ -155,7 +159,7 @@
     /* 초기화 모달 */
     #modal{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.72)}
     #modal.on{display:flex}
-    .mbox{width:310px;background:#181b24;border:1px solid #2a2f3d;border-radius:12px;padding:16px}
+    .mbox{width:min(310px,calc(100vw - 24px));background:#181b24;border:1px solid #2a2f3d;border-radius:12px;padding:16px}
     .mbox h3{margin:0;font-size:14px;font-weight:800;color:#f1f5f9}
     .mbox p{margin:8px 0 14px;font-size:12px;color:#94a3b8;line-height:1.45}
     .mact{display:flex;justify-content:flex-end;gap:6px}
@@ -163,8 +167,34 @@
     #btn-reset-ok:hover{background:#f43f5e}
 
     /* 토스트 */
-    #toast{position:fixed;bottom:52px;left:50%;transform:translateX(-50%);z-index:60;display:none;pointer-events:none;background:#1e2330;border:1px solid #363e54;color:#f1f5f9;font-size:12px;font-weight:700;padding:6px 14px;border-radius:99px}
+    #toast{position:fixed;bottom:max(54px,calc(env(safe-area-inset-bottom) + 54px));left:50%;transform:translateX(-50%);z-index:60;display:none;pointer-events:none;background:#1e2330;border:1px solid #363e54;color:#f1f5f9;font-size:12px;font-weight:700;padding:6px 14px;border-radius:99px;max-width:calc(100vw - 24px);text-align:center}
     #toast.on{display:block}
+
+    /* 터치 기기에서 노드 헤더 드래그 영역 확대 (NH=266 고정 유지) */
+    @media (pointer:coarse){
+      .nhdr{height:36px}
+    }
+
+    /* 모바일 반응형 레이아웃 */
+    @media (max-width:720px){
+      .bar{top:max(8px,env(safe-area-inset-top));left:8px;right:8px;gap:6px}
+      .grp{padding:3px;gap:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+      .grp::-webkit-scrollbar{display:none}
+      .brand{padding:0 4px 0 2px}
+      .brand-txt{display:none}
+      button{padding:5px 8px;font-size:11px;min-height:30px}
+      .tab{padding:4px 8px}
+      .sep{margin:0 1px}
+
+      #insp{top:auto;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:auto;height:min(46vh,360px);height:min(46dvh,360px);border-radius:14px}
+      #insp .field{font-size:16px}
+      textarea.field{min-height:84px}
+
+      .zoom{left:8px;bottom:max(10px,env(safe-area-inset-bottom))}
+      .zoom button{min-width:32px;height:32px}
+      body.insp-open .zoom{bottom:calc(min(46vh,360px) + max(8px,env(safe-area-inset-bottom)) + 8px);bottom:calc(min(46dvh,360px) + max(8px,env(safe-area-inset-bottom)) + 8px)}
+      body.insp-open #toast{bottom:calc(min(46vh,360px) + max(8px,env(safe-area-inset-bottom)) + 50px);bottom:calc(min(46dvh,360px) + max(8px,env(safe-area-inset-bottom)) + 50px)}
+    }
 
     ::-webkit-scrollbar{width:6px;height:6px}
     ::-webkit-scrollbar-track{background:#141720}
@@ -174,7 +204,7 @@
 <body>
   <header class="bar">
     <div class="grp">
-      <div class="brand"><span class="logo">♞</span>오프닝 트리</div>
+      <div class="brand"><span class="logo">♞</span><span class="brand-txt">오프닝 트리</span></div>
       <div class="tabs" role="tablist">
         <button id="t-white" class="tab on-w" type="button" role="tab" aria-selected="true">♔ 백 <span id="c-white" class="cnt">1</span></button>
         <button id="t-black" class="tab" type="button" role="tab" aria-selected="false">♚ 흑 <span id="c-black" class="cnt">1</span></button>
@@ -205,6 +235,7 @@
       <div id="nodes"></div>
     </div>
     <div id="marquee"></div>
+    <div id="load-err">체스 엔진(chess.js)을 불러오지 못했습니다.<br>인터넷 연결을 확인하거나 저장소 루트에 chess.js 파일을 함께 올려주세요.</div>
   </main>
 
   <div class="zoom">
@@ -315,10 +346,12 @@
     let cullRaf = 0;
     let saveTimer = 0;
     let toastTimer = 0;
+    let resetInteractions = () => {};
 
     const $ = (id) => document.getElementById(id);
     const vpEl = $('vp'), worldEl = $('world'), pathsEl = $('edge-paths'), labelsEl = $('labels'), nodesEl = $('nodes');
     const marqueeEl = $('marquee'), zResetEl = $('z-reset'), inspEl = $('insp'), toastEl = $('toast'), modalEl = $('modal');
+    const barEl = document.querySelector('.bar');
 
     const tree = (s = app.side) => app.trees[s];
     const sideKo = (s = app.side) => (s === 'black' ? '흑' : '백');
@@ -328,11 +361,34 @@
     const hasMemo = (n) => Boolean(n && n.memo && n.memo.trim().length > 0);
     const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 
-    function toast(msg) {
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => { s.remove(); reject(new Error(src)); };
+        document.head.appendChild(s);
+      });
+    }
+
+    async function ensureChess() {
+      if (typeof window.Chess === 'function') return true;
+      const fallbacks = ['./node_modules/chess.js/chess.js', './chess.js'];
+      for (let i = 0; i < fallbacks.length; i++) {
+        try {
+          await loadScript(fallbacks[i]);
+          if (typeof window.Chess === 'function') return true;
+        } catch (_) {}
+      }
+      return false;
+    }
+
+    function toast(msg, ms = 1900) {
       toastEl.textContent = msg;
       toastEl.classList.add('on');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove('on'), 1900);
+      toastTimer = setTimeout(() => toastEl.classList.remove('on'), ms);
     }
 
     function getChess(fen) {
@@ -738,7 +794,8 @@
       cullRaf = 0;
       const t = tree();
       const { x, y, s } = t.vp;
-      const w = window.innerWidth, h = window.innerHeight;
+      const w = vpEl.clientWidth || window.innerWidth;
+      const h = vpEl.clientHeight || window.innerHeight;
       if (!force && lastCull.s === s && lastCull.w === w && lastCull.h === h &&
           Math.abs(x - lastCull.x) < 60 && Math.abs(y - lastCull.y) < 60) return;
       lastCull = { x, y, s, w, h };
@@ -779,6 +836,30 @@
       const pct = Math.round(s * 100) + '%';
       if (pct !== lastScaleTxt) { zResetEl.textContent = pct; lastScaleTxt = pct; }
       if (!skipCull) scheduleCull();
+    }
+
+    function vpCenter() {
+      const vw = vpEl.clientWidth || window.innerWidth;
+      const vh = vpEl.clientHeight || window.innerHeight;
+      const isMobile = vw <= 720;
+      const topPad = isMobile && barEl ? Math.ceil(barEl.getBoundingClientRect().bottom) : 0;
+      const rw = !isMobile && app.inspOpen ? 310 : 0;
+      const bh = isMobile && app.inspOpen ? Math.ceil(inspEl.getBoundingClientRect().height) : 0;
+      return {
+        x: Math.round((vw - rw) * 0.5),
+        y: Math.round(topPad + (vh - topPad - bh) * 0.5)
+      };
+    }
+
+    function zoomAt(cx, cy, nextScale) {
+      const t = tree();
+      const vp = t.vp;
+      const ns = Math.min(2, Math.max(0.25, nextScale));
+      vp.x = cx - (cx - vp.x) * (ns / vp.s);
+      vp.y = cy - (cy - vp.y) * (ns / vp.s);
+      vp.s = ns;
+      t.hasVp = true;
+      applyVp();
     }
 
     function selectNode(nodeId, edgeId = null, openInsp = false) {
@@ -994,8 +1075,8 @@
     function switchSide(side) {
       if (app.side === side) return;
       flushSave();
+      resetInteractions();
       app.pick = null;
-      app.drag = null;
       app.side = side;
 
       const t = tree();
@@ -1062,10 +1143,15 @@
       const t = tree();
       const n = t.nodes[nodeId];
       if (!n) return;
-      const rw = app.inspOpen ? 310 : 0;
+      const vw = vpEl.clientWidth || window.innerWidth;
+      const vh = vpEl.clientHeight || window.innerHeight;
+      const isMobile = vw <= 720;
+      const topPad = isMobile && barEl ? Math.ceil(barEl.getBoundingClientRect().bottom) + 8 : 0;
+      const rw = !isMobile && app.inspOpen ? 310 : 0;
+      const bh = isMobile && app.inspOpen ? Math.ceil(inspEl.getBoundingClientRect().height) + 16 : 0;
       const s = t.vp.s;
-      t.vp.x = Math.round((window.innerWidth - rw) * 0.5 - (n.x + NW * 0.5) * s);
-      t.vp.y = Math.round(window.innerHeight * 0.5 - (n.y + NH * 0.5) * s);
+      t.vp.x = Math.round((vw - rw) * 0.5 - (n.x + NW * 0.5) * s);
+      t.vp.y = Math.round(topPad + (vh - topPad - bh) * 0.5 - (n.y + NH * 0.5) * s);
       t.hasVp = true;
       applyVp();
     }
@@ -1082,23 +1168,29 @@
         if (n.x + NW > maxX) maxX = n.x + NW;
         if (n.y + NH > maxY) maxY = n.y + NH;
       }
-      const rw = app.inspOpen ? 320 : 24;
-      const aw = Math.max(260, window.innerWidth - rw);
-      const ah = Math.max(260, window.innerHeight - 90);
-      const pad = 56;
+      const vw = vpEl.clientWidth || window.innerWidth;
+      const vh = vpEl.clientHeight || window.innerHeight;
+      const isMobile = vw <= 720;
+      const topPad = barEl ? Math.ceil(barEl.getBoundingClientRect().bottom) + 12 : 66;
+      const rightPad = !isMobile && app.inspOpen ? 320 : 12;
+      const botPad = isMobile && app.inspOpen ? Math.ceil(inspEl.getBoundingClientRect().height) + 22 : (isMobile ? 58 : 24);
+      const aw = Math.max(200, vw - rightPad - 12);
+      const ah = Math.max(180, vh - topPad - botPad);
+      const pad = isMobile ? 24 : 56;
       const s = Math.min(1, Math.max(0.25, Math.min(aw / (maxX - minX + pad * 2), ah / (maxY - minY + pad * 2))));
       t.vp.s = s;
-      t.vp.x = Math.round((aw - (maxX - minX) * s) * 0.5 - minX * s);
-      t.vp.y = Math.round(Math.max(66, (window.innerHeight - (maxY - minY) * s) * 0.5 - minY * s + 16));
+      t.vp.x = Math.round(12 + (aw - (maxX - minX) * s) * 0.5 - minX * s);
+      t.vp.y = Math.round(topPad + (ah - (maxY - minY) * s) * 0.5 - minY * s);
       t.hasVp = true;
       applyVp();
     }
 
-    function setInspOpen(open) {
+    function setInspOpen(open, persist = true) {
       app.inspOpen = open;
       inspEl.classList.toggle('off', !open);
+      document.body.classList.toggle('insp-open', open);
       $('btn-insp').textContent = open ? '패널 닫기' : '패널 열기';
-      scheduleSave();
+      if (persist) scheduleSave();
     }
 
     function serTree(t) {
@@ -1207,27 +1299,45 @@
     }
 
     function bindEvents() {
-      let pan = null, marq = null, panRaf = 0;
+      const activePointers = new Map();
+      let pan = null, touchPan = null, marq = null, tapPending = null, pinch = null;
+      let panRaf = 0, gestureHadMulti = false;
 
-      nodesEl.addEventListener('click', (e) => {
-        const el = e.target;
-        if (!(el instanceof Element)) return;
-        const card = el.closest('.node');
-        if (!card) return;
-        e.stopPropagation();
-        const sq = el.closest('.sq');
-        if (sq) onSqClick(card.dataset.nid, sq.dataset.sq);
-        else selectNode(card.dataset.nid);
-      });
+      const getTouchPointers = () => Array.from(activePointers.entries()).filter(([, p]) => p.type !== 'mouse');
 
-      nodesEl.addEventListener('mousedown', (e) => {
-        if (e.button !== 0) return;
-        const el = e.target;
-        if (!(el instanceof Element)) return;
-        const hdr = el.closest('.nhdr');
-        if (!hdr) return;
-        e.stopPropagation();
+      function commitDrag(d) {
+        if (d.raf) cancelAnimationFrame(d.raf);
+        if (d.moved) {
+          for (let i = 0; i < d.items.length; i++) {
+            const n = d.items[i].n;
+            const en = nodeEls.get(n.id);
+            if (en) en.el.style.transform = `translate3d(${n.x}px,${n.y}px,0)`;
+          }
+          for (let i = 0; i < d.edges.length; i++) updateEdgeGeom(d.edges[i]);
+          scheduleCull(true);
+          scheduleSave();
+        }
+      }
 
+      resetInteractions = () => {
+        if (panRaf) { cancelAnimationFrame(panRaf); panRaf = 0; }
+        if (app.drag) {
+          const d = app.drag;
+          app.drag = null;
+          commitDrag(d);
+        }
+        pan = null;
+        touchPan = null;
+        marq = null;
+        tapPending = null;
+        pinch = null;
+        gestureHadMulti = false;
+        activePointers.clear();
+        marqueeEl.style.display = 'none';
+        vpEl.classList.remove('pan', 'sel', 'busy');
+      };
+
+      function startNodeDrag(e, hdr) {
         const t = tree();
         const nid = hdr.dataset.nid;
         const node = t.nodes[nid];
@@ -1244,9 +1354,13 @@
         }
 
         app.drag = {
+          pointerId: e.pointerId,
           items: list.map(n => ({ n, sx: n.x, sy: n.y })),
           edges: Array.from(edgeSet),
-          mx: e.clientX, my: e.clientY, raf: 0
+          mx: e.clientX,
+          my: e.clientY,
+          moved: false,
+          raf: 0
         };
         vpEl.classList.add('busy');
 
@@ -1259,17 +1373,331 @@
         } else {
           selectNode(nid);
         }
-      });
+      }
 
-      labelsEl.addEventListener('click', (e) => {
+      function handleTap(tp) {
+        if (tp.kind === 'sq') {
+          onSqClick(tp.nid, tp.sq);
+        } else if (tp.kind === 'badge') {
+          const ed = tree().eById.get(tp.eid);
+          if (ed) selectNode(ed.to, ed.id, true);
+        } else if (tp.kind === 'node') {
+          selectNode(tp.nid);
+        } else if (tp.kind === 'bg') {
+          const t = tree();
+          setPick(null);
+          t.selNodes.clear();
+          const ie = getInEdge(t.selNode, t);
+          t.selEdge = ie ? ie.id : null;
+          syncSelUI();
+          updateInsp();
+        }
+      }
+
+      vpEl.addEventListener('pointerdown', (e) => {
         const el = e.target;
         if (!(el instanceof Element)) return;
-        const b = el.closest('.badge');
-        if (!b) return;
-        e.stopPropagation();
-        const ed = tree().eById.get(b.dataset.eid);
-        if (ed) selectNode(ed.to, ed.id, true);
+
+        const ae = document.activeElement;
+        if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ae.blur();
+
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+
+        // 터치 두 손가락 핀치 줌 / 이동 시작
+        if (e.pointerType !== 'mouse' && getTouchPointers().length >= 2) {
+          if (!pinch) {
+            if (panRaf) { cancelAnimationFrame(panRaf); panRaf = 0; applyVp(); }
+            if (app.drag) {
+              const d = app.drag;
+              app.drag = null;
+              commitDrag(d);
+            }
+            touchPan = null;
+            marq = null;
+            pan = null;
+            tapPending = null;
+            marqueeEl.style.display = 'none';
+            vpEl.classList.remove('pan', 'sel');
+
+            const [[id1, p1], [id2, p2]] = getTouchPointers();
+            const vp = tree().vp;
+            const d0 = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+            const mx0 = (p1.x + p2.x) * 0.5;
+            const my0 = (p1.y + p2.y) * 0.5;
+            pinch = {
+              id1, id2, d0,
+              os: vp.s,
+              wx: (mx0 - vp.x) / vp.s,
+              wy: (my0 - vp.y) / vp.s
+            };
+            gestureHadMulti = true;
+            vpEl.classList.add('busy');
+          }
+          e.preventDefault();
+          return;
+        }
+
+        const hdr = el.closest('.nhdr');
+        const badge = el.closest('.badge');
+        const card = el.closest('.node');
+        const sq = el.closest('.sq');
+
+        // PC 마우스
+        if (e.pointerType === 'mouse') {
+          if (e.button === 1 || e.button === 2) {
+            const vp = tree().vp;
+            pan = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: vp.x, oy: vp.y };
+            vpEl.classList.add('pan', 'busy');
+            e.preventDefault();
+            return;
+          }
+          if (e.button !== 0) return;
+
+          if (hdr) {
+            startNodeDrag(e, hdr);
+          } else if (badge) {
+            tapPending = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, kind: 'badge', eid: badge.dataset.eid, moved: false };
+          } else if (card && sq) {
+            tapPending = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, kind: 'sq', nid: card.dataset.nid, sq: sq.dataset.sq, moved: false };
+          } else if (card) {
+            tapPending = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, kind: 'node', nid: card.dataset.nid, moved: false };
+          } else {
+            marq = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+            setPick(null);
+            e.preventDefault();
+          }
+          return;
+        }
+
+        // 모바일 / 펜 터치
+        const vp = tree().vp;
+        if (hdr) {
+          startNodeDrag(e, hdr);
+        } else if (badge) {
+          touchPan = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: vp.x, oy: vp.y, kind: 'badge', eid: badge.dataset.eid, moved: false };
+        } else if (card && sq) {
+          touchPan = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: vp.x, oy: vp.y, kind: 'sq', nid: card.dataset.nid, sq: sq.dataset.sq, moved: false };
+        } else if (card) {
+          touchPan = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: vp.x, oy: vp.y, kind: 'node', nid: card.dataset.nid, moved: false };
+        } else {
+          touchPan = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, ox: vp.x, oy: vp.y, kind: 'bg', moved: false };
+        }
       });
+
+      window.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          const p = activePointers.get(e.pointerId);
+          p.x = e.clientX;
+          p.y = e.clientY;
+        }
+
+        if (pinch && (e.pointerId === pinch.id1 || e.pointerId === pinch.id2)) {
+          const p1 = activePointers.get(pinch.id1);
+          const p2 = activePointers.get(pinch.id2);
+          if (p1 && p2) {
+            const d = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+            const mx = (p1.x + p2.x) * 0.5;
+            const my = (p1.y + p2.y) * 0.5;
+            const t = tree();
+            const ns = Math.min(2, Math.max(0.25, pinch.os * (d / pinch.d0)));
+            t.vp.s = ns;
+            t.vp.x = mx - pinch.wx * ns;
+            t.vp.y = my - pinch.wy * ns;
+            t.hasVp = true;
+            if (!panRaf) panRaf = requestAnimationFrame(() => { panRaf = 0; applyVp(); });
+          }
+          return;
+        }
+
+        if (app.drag && e.pointerId === app.drag.pointerId) {
+          const d = app.drag;
+          const dist = Math.hypot(e.clientX - d.mx, e.clientY - d.my);
+          if (!d.moved && dist < (e.pointerType === 'mouse' ? 1 : 3)) return;
+          d.moved = true;
+          const s = tree().vp.s;
+          const dx = Math.round((e.clientX - d.mx) / s);
+          const dy = Math.round((e.clientY - d.my) / s);
+          for (let i = 0; i < d.items.length; i++) {
+            d.items[i].n.x = d.items[i].sx + dx;
+            d.items[i].n.y = d.items[i].sy + dy;
+          }
+          if (!d.raf) d.raf = requestAnimationFrame(() => {
+            d.raf = 0;
+            for (let i = 0; i < d.items.length; i++) {
+              const n = d.items[i].n;
+              const en = nodeEls.get(n.id);
+              if (en) en.el.style.transform = `translate3d(${n.x}px,${n.y}px,0)`;
+            }
+            for (let i = 0; i < d.edges.length; i++) updateEdgeGeom(d.edges[i]);
+          });
+          return;
+        }
+
+        if (touchPan && e.pointerId === touchPan.pointerId) {
+          const dx = e.clientX - touchPan.sx;
+          const dy = e.clientY - touchPan.sy;
+          if (!touchPan.moved) {
+            if (Math.hypot(dx, dy) < 8) return;
+            touchPan.moved = true;
+            vpEl.classList.add('pan', 'busy');
+          }
+          const t = tree();
+          t.vp.x = touchPan.ox + dx;
+          t.vp.y = touchPan.oy + dy;
+          t.hasVp = true;
+          if (!panRaf) panRaf = requestAnimationFrame(() => { panRaf = 0; applyVp(); });
+          return;
+        }
+
+        if (tapPending && e.pointerId === tapPending.pointerId) {
+          if (Math.hypot(e.clientX - tapPending.sx, e.clientY - tapPending.sy) > 6) {
+            tapPending.moved = true;
+          }
+          return;
+        }
+
+        if (marq && e.pointerId === marq.pointerId) {
+          const dx = e.clientX - marq.sx, dy = e.clientY - marq.sy;
+          if (!marq.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+          if (!marq.moved) { marq.moved = true; vpEl.classList.add('sel'); }
+          marqueeEl.style.display = 'block';
+          marqueeEl.style.left = Math.min(e.clientX, marq.sx) + 'px';
+          marqueeEl.style.top = Math.min(e.clientY, marq.sy) + 'px';
+          marqueeEl.style.width = Math.abs(dx) + 'px';
+          marqueeEl.style.height = Math.abs(dy) + 'px';
+          return;
+        }
+
+        if (pan && e.pointerId === pan.pointerId) {
+          const t = tree();
+          t.vp.x = pan.ox + (e.clientX - pan.sx);
+          t.vp.y = pan.oy + (e.clientY - pan.sy);
+          t.hasVp = true;
+          if (!panRaf) panRaf = requestAnimationFrame(() => { panRaf = 0; applyVp(); });
+        }
+      });
+
+      function endPointer(e, canceled = false) {
+        const hadPtr = activePointers.has(e.pointerId);
+        activePointers.delete(e.pointerId);
+
+        if (pinch && (e.pointerId === pinch.id1 || e.pointerId === pinch.id2)) {
+          pinch = null;
+          if (panRaf) { cancelAnimationFrame(panRaf); panRaf = 0; }
+          applyVp();
+          scheduleSave();
+          const rest = getTouchPointers();
+          if (rest.length >= 1) {
+            const [rid, rp] = rest[0];
+            const vp = tree().vp;
+            touchPan = { pointerId: rid, sx: rp.x, sy: rp.y, ox: vp.x, oy: vp.y, kind: null, moved: true };
+          } else {
+            vpEl.classList.remove('pan', 'busy');
+            if (activePointers.size === 0) gestureHadMulti = false;
+          }
+          return;
+        }
+
+        if (app.drag && e.pointerId === app.drag.pointerId) {
+          const d = app.drag;
+          app.drag = null;
+          commitDrag(d);
+          vpEl.classList.remove('busy');
+          if (activePointers.size === 0) gestureHadMulti = false;
+          return;
+        }
+
+        if (touchPan && e.pointerId === touchPan.pointerId) {
+          const tp = touchPan;
+          touchPan = null;
+          if (panRaf) { cancelAnimationFrame(panRaf); panRaf = 0; }
+          if (tp.moved) {
+            applyVp();
+            scheduleSave();
+          } else if (!canceled && !gestureHadMulti && hadPtr && tp.kind) {
+            handleTap(tp);
+          }
+          vpEl.classList.remove('pan', 'busy');
+          if (activePointers.size === 0) gestureHadMulti = false;
+          return;
+        }
+
+        if (tapPending && e.pointerId === tapPending.pointerId) {
+          const tp = tapPending;
+          tapPending = null;
+          if (!canceled && !tp.moved && hadPtr) handleTap(tp);
+          if (activePointers.size === 0) gestureHadMulti = false;
+          return;
+        }
+
+        if (marq && e.pointerId === marq.pointerId) {
+          const m = marq;
+          marq = null;
+          vpEl.classList.remove('sel');
+          marqueeEl.style.display = 'none';
+          if (!canceled) {
+            const t = tree();
+            if (m.moved) {
+              const { x, y, s } = t.vp;
+              const wl = (Math.min(m.sx, e.clientX) - x) / s;
+              const wr = (Math.max(m.sx, e.clientX) - x) / s;
+              const wt = (Math.min(m.sy, e.clientY) - y) / s;
+              const wb = (Math.max(m.sy, e.clientY) - y) / s;
+              const picked = [];
+              for (const n of Object.values(t.nodes)) {
+                if (n.x + NW >= wl && n.x <= wr && n.y + NH >= wt && n.y <= wb) picked.push(n.id);
+              }
+              t.selNodes = new Set(picked);
+              if (picked.length && !t.selNodes.has(t.selNode)) t.selNode = picked[0];
+            } else {
+              t.selNodes.clear();
+            }
+            const ie = getInEdge(t.selNode, t);
+            t.selEdge = ie ? ie.id : null;
+            syncSelUI();
+            updateInsp();
+          }
+          if (activePointers.size === 0) gestureHadMulti = false;
+          return;
+        }
+
+        if (pan && e.pointerId === pan.pointerId) {
+          pan = null;
+          if (panRaf) { cancelAnimationFrame(panRaf); panRaf = 0; }
+          applyVp();
+          scheduleSave();
+          vpEl.classList.remove('pan', 'busy');
+          if (activePointers.size === 0) gestureHadMulti = false;
+          return;
+        }
+
+        if (activePointers.size === 0) {
+          gestureHadMulti = false;
+          vpEl.classList.remove('pan', 'sel', 'busy');
+        }
+      }
+
+      window.addEventListener('pointerup', (e) => endPointer(e, false));
+      window.addEventListener('pointercancel', (e) => endPointer(e, true));
+
+      // 모바일 브라우저의 전체 화면 스크롤 / 핀치 줌 차단
+      vpEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length >= 2) e.preventDefault();
+      }, { passive: false });
+      vpEl.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+      }, { passive: false });
+      vpEl.addEventListener('contextmenu', (e) => e.preventDefault());
+      vpEl.addEventListener('dragstart', (e) => e.preventDefault());
+      ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+        document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+      });
+
+      vpEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        zoomAt(e.clientX, e.clientY, tree().vp.s * (e.deltaY < 0 ? 1.1 : 0.9));
+        scheduleSave();
+      }, { passive: false });
 
       $('i-line').addEventListener('click', (e) => {
         const el = e.target;
@@ -1294,123 +1722,14 @@
         scheduleSave();
       });
 
-      vpEl.addEventListener('mousedown', (e) => {
-        if (e.button === 0) {
-          const el = e.target;
-          if (!(el instanceof Element) || el.closest('.node,.badge')) return;
-          marq = { sx: e.clientX, sy: e.clientY, moved: false };
-          setPick(null);
-          e.preventDefault();
-        } else if (e.button === 2) {
-          const vp = tree().vp;
-          pan = { sx: e.clientX, sy: e.clientY, ox: vp.x, oy: vp.y };
-          vpEl.classList.add('pan', 'busy');
-          e.preventDefault();
-        }
-      });
-      vpEl.addEventListener('contextmenu', (e) => e.preventDefault());
-
-      window.addEventListener('mousemove', (e) => {
-        if (marq) {
-          const dx = e.clientX - marq.sx, dy = e.clientY - marq.sy;
-          if (!marq.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
-          if (!marq.moved) { marq.moved = true; vpEl.classList.add('sel'); }
-          marqueeEl.style.display = 'block';
-          marqueeEl.style.left = Math.min(e.clientX, marq.sx) + 'px';
-          marqueeEl.style.top = Math.min(e.clientY, marq.sy) + 'px';
-          marqueeEl.style.width = Math.abs(dx) + 'px';
-          marqueeEl.style.height = Math.abs(dy) + 'px';
-          return;
-        }
-        if (app.drag) {
-          const d = app.drag;
-          const s = tree().vp.s;
-          const dx = Math.round((e.clientX - d.mx) / s);
-          const dy = Math.round((e.clientY - d.my) / s);
-          for (let i = 0; i < d.items.length; i++) {
-            d.items[i].n.x = d.items[i].sx + dx;
-            d.items[i].n.y = d.items[i].sy + dy;
-          }
-          if (!d.raf) d.raf = requestAnimationFrame(() => {
-            d.raf = 0;
-            for (let i = 0; i < d.items.length; i++) {
-              const n = d.items[i].n;
-              const en = nodeEls.get(n.id);
-              if (en) en.el.style.transform = `translate3d(${n.x}px,${n.y}px,0)`;
-            }
-            for (let i = 0; i < d.edges.length; i++) updateEdgeGeom(d.edges[i]);
-          });
-          return;
-        }
-        if (pan) {
-          const t = tree();
-          t.vp.x = pan.ox + (e.clientX - pan.sx);
-          t.vp.y = pan.oy + (e.clientY - pan.sy);
-          t.hasVp = true;
-          if (!panRaf) panRaf = requestAnimationFrame(() => { panRaf = 0; applyVp(); });
-        }
-      });
-
-      window.addEventListener('mouseup', (e) => {
-        if (marq) {
-          const m = marq; marq = null;
-          vpEl.classList.remove('sel');
-          marqueeEl.style.display = 'none';
-          const t = tree();
-          if (m.moved) {
-            const { x, y, s } = t.vp;
-            const wl = (Math.min(m.sx, e.clientX) - x) / s;
-            const wr = (Math.max(m.sx, e.clientX) - x) / s;
-            const wt = (Math.min(m.sy, e.clientY) - y) / s;
-            const wb = (Math.max(m.sy, e.clientY) - y) / s;
-            const picked = [];
-            for (const n of Object.values(t.nodes)) {
-              if (n.x + NW >= wl && n.x <= wr && n.y + NH >= wt && n.y <= wb) picked.push(n.id);
-            }
-            t.selNodes = new Set(picked);
-            if (picked.length && !t.selNodes.has(t.selNode)) t.selNode = picked[0];
-          } else {
-            t.selNodes.clear();
-          }
-          const ie = getInEdge(t.selNode, t);
-          t.selEdge = ie ? ie.id : null;
-          syncSelUI();
-          updateInsp();
-        }
-        if (app.drag) {
-          const d = app.drag; app.drag = null;
-          if (d.raf) cancelAnimationFrame(d.raf);
-          for (let i = 0; i < d.items.length; i++) {
-            const n = d.items[i].n;
-            const en = nodeEls.get(n.id);
-            if (en) en.el.style.transform = `translate3d(${n.x}px,${n.y}px,0)`;
-          }
-          for (let i = 0; i < d.edges.length; i++) updateEdgeGeom(d.edges[i]);
-          vpEl.classList.remove('busy');
-          scheduleCull(true);
-          scheduleSave();
-        }
-        if (pan) {
-          pan = null;
-          if (panRaf) { cancelAnimationFrame(panRaf); panRaf = 0; }
-          applyVp();
-          vpEl.classList.remove('pan', 'busy');
-        }
-      });
-
-      vpEl.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const t = tree();
-        const vp = t.vp;
-        const ns = Math.min(2, Math.max(0.25, vp.s * (e.deltaY < 0 ? 1.1 : 0.9)));
-        vp.x = e.clientX - (e.clientX - vp.x) * (ns / vp.s);
-        vp.y = e.clientY - (e.clientY - vp.y) * (ns / vp.s);
-        vp.s = ns;
-        t.hasVp = true;
-        applyVp();
-      }, { passive: false });
-
       window.addEventListener('resize', () => scheduleCull(true), { passive: true });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => scheduleCull(true), { passive: true });
+      }
+      window.addEventListener('blur', resetInteractions);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) resetInteractions();
+      });
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           if (modalEl.classList.contains('on')) modalEl.classList.remove('on');
@@ -1424,6 +1743,7 @@
       $('btn-reset-cancel').addEventListener('click', () => modalEl.classList.remove('on'));
       $('btn-reset-ok').addEventListener('click', () => {
         modalEl.classList.remove('on');
+        resetInteractions();
         resetTree(app.side);
         updateTabsUI();
         renderAll();
@@ -1445,13 +1765,19 @@
       $('btn-close-insp').addEventListener('click', () => setInspOpen(false));
 
       $('z-in').addEventListener('click', () => {
-        const t = tree(); t.vp.s = Math.min(2, t.vp.s + 0.15); t.hasVp = true; applyVp();
+        const c = vpCenter();
+        zoomAt(c.x, c.y, tree().vp.s + 0.15);
+        scheduleSave();
       });
       $('z-out').addEventListener('click', () => {
-        const t = tree(); t.vp.s = Math.max(0.25, t.vp.s - 0.15); t.hasVp = true; applyVp();
+        const c = vpCenter();
+        zoomAt(c.x, c.y, tree().vp.s - 0.15);
+        scheduleSave();
       });
       $('z-reset').addEventListener('click', () => {
-        const t = tree(); t.vp.s = 1; t.hasVp = true; applyVp();
+        const c = vpCenter();
+        zoomAt(c.x, c.y, 1);
+        scheduleSave();
       });
 
       $('i-tag').addEventListener('input', (e) => {
@@ -1478,10 +1804,20 @@
       window.addEventListener('beforeunload', flushSave);
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
+      const ok = await ensureChess();
+      if (!ok) {
+        $('load-err').classList.add('on');
+        toast('chess.js 로드 실패', 5000);
+        return;
+      }
       bindEvents();
-      if (!loadState()) seedSamples();
-      setInspOpen(app.inspOpen);
+      const loaded = loadState();
+      if (!loaded) {
+        if (window.innerWidth <= 720) app.inspOpen = false;
+        seedSamples();
+      }
+      setInspOpen(app.inspOpen, false);
       updateTabsUI();
       renderAll();
       updateInsp();
