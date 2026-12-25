@@ -1419,6 +1419,79 @@
       });
       vpEl.addEventListener('contextmenu', (e) => e.preventDefault());
       let tPan = null;
+      let pinch = null;
+
+      const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const getTouchMid = (t1, t2) => ({
+        x: (t1.clientX + t2.clientX) * 0.5,
+        y: (t1.clientY + t2.clientY) * 0.5
+      });
+
+      vpEl.addEventListener('touchstart', (e) => {
+        const el = e.target;
+        if (el instanceof Element && el.closest('.bar,.zoom,#insp,.modal-bg')) return;
+
+        if (e.touches.length === 2) {
+          tPan = null;
+          const t = tree();
+          const dist = getTouchDist(e.touches[0], e.touches[1]);
+          const mid = getTouchMid(e.touches[0], e.touches[1]);
+          pinch = {
+            dist: Math.max(1, dist),
+            scale: t.vp.s,
+            ox: t.vp.x,
+            oy: t.vp.y,
+            mx: mid.x,
+            my: mid.y
+          };
+          e.preventDefault();
+          return;
+        }
+
+        if (e.touches.length === 1) {
+          if (el instanceof Element && el.closest('.node,.badge')) return;
+          const vp = tree().vp;
+          const t0 = e.touches[0];
+          tPan = { sx: t0.clientX, sy: t0.clientY, ox: vp.x, oy: vp.y, moved: false };
+        }
+      }, { passive: false });
+
+      vpEl.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinch) {
+          e.preventDefault();
+          const t = tree();
+          const vp = t.vp;
+          const dist = Math.max(1, getTouchDist(e.touches[0], e.touches[1]));
+          const mid = getTouchMid(e.touches[0], e.touches[1]);
+          const ns = Math.min(2, Math.max(0.25, pinch.scale * (dist / pinch.dist)));
+
+          // 두 손가락 중심점 기준으로 확대/축소 + 이동 동시 반영
+          vp.x = mid.x - (pinch.mx - pinch.ox) * (ns / pinch.scale) + (mid.x - pinch.mx);
+          vp.y = mid.y - (pinch.my - pinch.oy) * (ns / pinch.scale) + (mid.y - pinch.my);
+          vp.s = ns;
+          t.hasVp = true;
+          applyVp();
+          return;
+        }
+
+        if (!tPan || e.touches.length !== 1) return;
+        const t0 = e.touches[0];
+        const dx = t0.clientX - tPan.sx;
+        const dy = t0.clientY - tPan.sy;
+        if (!tPan.moved && Math.hypot(dx, dy) < 6) return;
+        tPan.moved = true;
+        e.preventDefault();
+        const t = tree();
+        t.vp.x = tPan.ox + dx;
+        t.vp.y = tPan.oy + dy;
+        t.hasVp = true;
+        applyVp();
+      }, { passive: false });
+
+      vpEl.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinch = null;
+        if (e.touches.length === 0) tPan = null;
+      }, { passive: true });
       
       vpEl.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 1) return;
