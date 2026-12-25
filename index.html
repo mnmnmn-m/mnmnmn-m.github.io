@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>체스 오프닝 트리</title>
-  <script src="./node_modules/chess.js/chess.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
   <style>
     *{box-sizing:border-box;user-select:none}
     html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0f1117;color:#f1f5f9;font-family:'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;font-size:12px}
@@ -12,6 +12,8 @@
     input,textarea{user-select:text}
     button{cursor:pointer;background:transparent;border:1px solid transparent;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
     button:disabled{opacity:.35;pointer-events:none}
+    #vp { touch-action: none; }
+    .node, .sq, .badge, button { touch-action: manipulation; }
 
     /* 상단 단일 툴바 */
     .bar{position:fixed;top:10px;left:10px;right:10px;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;flex-wrap:wrap}
