@@ -180,6 +180,17 @@
     ::-webkit-scrollbar{width:6px;height:6px}
     ::-webkit-scrollbar-track{background:#141720}
     ::-webkit-scrollbar-thumb{background:#2e3446;border-radius:9px}
+
+    @media (max-width: 768px) {
+    #insp {
+      top: auto;
+      left: 10px;
+      right: 10px;
+      bottom: 56px;
+      width: auto;
+      height: 42vh;
+    }
+  }
   </style>
 </head>
 <body>
@@ -1407,6 +1418,35 @@
         }
       });
       vpEl.addEventListener('contextmenu', (e) => e.preventDefault());
+      let tPan = null;
+      
+      vpEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        const el = e.target;
+        if (el instanceof Element && el.closest('.node,.badge,.bar,.zoom,#insp,.modal-bg')) return;
+        const vp = tree().vp;
+        const t0 = e.touches[0];
+        tPan = { sx: t0.clientX, sy: t0.clientY, ox: vp.x, oy: vp.y, moved: false };
+      }, { passive: true });
+
+      vpEl.addEventListener('touchmove', (e) => {
+        if (!tPan || e.touches.length !== 1) return;
+        const t0 = e.touches[0];
+        const dx = t0.clientX - tPan.sx;
+        const dy = t0.clientY - tPan.sy;
+        if (!tPan.moved && Math.hypot(dx, dy) < 6) return;
+        tPan.moved = true;
+        e.preventDefault();
+        const t = tree();
+        t.vp.x = tPan.ox + dx;
+        t.vp.y = tPan.oy + dy;
+        t.hasVp = true;
+        applyVp();
+      }, { passive: false });
+
+      vpEl.addEventListener('touchend', () => {
+        tPan = null;
+      }, { passive: true });
 
       window.addEventListener('mousemove', (e) => {
         if (marq) {
