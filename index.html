@@ -1634,151 +1634,168 @@
   </script>
 
   <script type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-    const SUPABASE_URL = 'https://rogojorrqlbvebclzdmv.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_syV6_JTzFRLR2lm3_EXVwQ_KaFKgCop';
+  const SUPABASE_URL = 'https://rogojorrqlbvebclzdmv.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_syV6_JTzFRLR2lm3_EXVwQ_KaFKgCop';
 
-    const bridge = window.chessSyncBridge;
-    const authForm = document.getElementById('auth-form');
-    const authEmail = document.getElementById('auth-email');
-    const authPass = document.getElementById('auth-pass');
-    const btnSyncNow = document.getElementById('btn-sync-now');
-    const btnLogout = document.getElementById('btn-auth-logout');
+  const authForm = document.getElementById('auth-form');
+  const authEmail = document.getElementById('auth-email');
+  const authPass = document.getElementById('auth-pass');
+  const btnSyncNow = document.getElementById('btn-sync-now');
+  const btnLogout = document.getElementById('btn-auth-logout');
 
-    const configured =
-      SUPABASE_URL.startsWith('https://') &&
-      !SUPABASE_URL.includes('SUPABASE_URL') &&
-      SUPABASE_ANON_KEY !== 'SUPABASE_ANON_KEY';
+  const getBridge = () => window.chessSyncBridge || null;
+  const setUserSafe = (user) => getBridge()?.setUser?.(user);
+  const setSyncStateSafe = (state, ts) => getBridge()?.setSyncState?.(state, ts);
+  const setPushingSafe = (pushing) => getBridge()?.setPushing?.(pushing);
+  const setAuthErrorSafe = (msg) => getBridge()?.setAuthError?.(msg);
+  const closeAuthModalSafe = () => getBridge()?.closeAuthModal?.();
+  const toastSafe = (msg) => getBridge()?.toast?.(msg);
 
-    const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-    let currentUser = null;
-    let inFlight = false;
-    let pendingPush = false;
+  const configured =
+    SUPABASE_URL.startsWith('https://') &&
+    !SUPABASE_URL.includes('SUPABASE_URL') &&
+    SUPABASE_ANON_KEY !== 'SUPABASE_ANON_KEY';
 
-    async function fetchRemote() {
-      if (!supabase || !currentUser) return null;
-      const { data, error } = await supabase
-        .from('app_states')
-        .select('payload, updated_at')
-        .eq('user_id', currentUser.id)
-        .maybeSingle();
+  const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+  let currentUser = null;
+  let inFlight = false;
+  let pendingPush = false;
+
+  async function fetchRemote() {
+    if (!supabase || !currentUser) return null;
+    const { data, error } = await supabase
+      .from('app_states')
+      .select('payload, updated_at')
+      .eq('user_id', currentUser.id)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  async function pushNow() {
+    const bridge = getBridge();
+    if (!supabase || !currentUser || !bridge) return;
+    if (inFlight) {
+      pendingPush = true;
+      return;
+    }
+    inFlight = true;
+    setPushingSafe(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const payload = bridge.buildSnapshot();
+      const { error } = await supabase.from('app_states').upsert({
+        user_id: currentUser.id,
+        payload,
+        updated_at: nowIso
+      });
       if (error) throw error;
-      return data;
-    }
-
-    async function pushNow() {
-      if (!supabase || !currentUser) return;
-      if (inFlight) {
-        pendingPush = true;
-        return;
-      }
-      inFlight = true;
-      bridge.setPushing(true);
-      try {
-        const nowIso = new Date().toISOString();
-        const payload = bridge.buildSnapshot();
-        const { error } = await supabase.from('app_states').upsert({
-          user_id: currentUser.id,
-          payload,
-          updated_at: nowIso
-        });
-        if (error) throw error;
-        bridge.setMeta(nowIso);
-        bridge.setSyncState('ok', nowIso);
-      } catch (err) {
-        console.warn('Supabase 저장 실패:', err);
-        bridge.setSyncState('err');
-      } finally {
-        inFlight = false;
-        bridge.setPushing(false);
-        if (pendingPush) {
-          pendingPush = false;
-          pushNow();
-        }
+      bridge.setMeta?.(nowIso);
+      setSyncStateSafe('ok', nowIso);
+    } catch (err) {
+      console.warn('Supabase 저장 실패:', err);
+      setSyncStateSafe('err');
+    } finally {
+      inFlight = false;
+      setPushingSafe(false);
+      if (pendingPush) {
+        pendingPush = false;
+        pushNow();
       }
     }
+  }
 
-    async function pullAndMerge(notify = false) {
-      if (!supabase) {
-        bridge.setAuthError('SUPABASE_URL / SUPABASE_ANON_KEY를 먼저 입력하세요.');
-        return;
-      }
-      if (!currentUser) return;
-      try {
-        const remote = await fetchRemote();
-        const localMeta = bridge.getMeta();
-        const remoteTime = remote?.updated_at ? Date.parse(remote.updated_at) : 0;
-        const localTime = localMeta.updatedAt ? Date.parse(localMeta.updatedAt) : 0;
-
-        if (remote && remote.payload && remoteTime >= localTime) {
-          bridge.applySnapshot(remote.payload);
-          try {
-            localStorage.setItem('chess_opening_dark_dual_v4', JSON.stringify(remote.payload));
-          } catch (_) {}
-          bridge.setMeta(remote.updated_at);
-          bridge.setSyncState('ok', remote.updated_at);
-          if (notify) bridge.toast('클라우드 최신본 반영됨');
-        } else {
-          await pushNow();
-          if (notify) bridge.toast('로컬 변경사항 업로드됨');
-        }
-      } catch (err) {
-        console.warn('Supabase 동기화 실패:', err);
-        bridge.setSyncState('err');
-        bridge.setAuthError(err.message || '동기화 중 오류가 발생했습니다.');
-      }
+  async function pullAndMerge(notify = false) {
+    const bridge = getBridge();
+    if (!supabase) {
+      setAuthErrorSafe('SUPABASE_URL / SUPABASE_ANON_KEY를 먼저 입력하세요.');
+      return;
     }
+    if (!currentUser || !bridge) return;
+    try {
+      const remote = await fetchRemote();
+      const localMeta = bridge.getMeta?.() || { updatedAt: null };
+      const remoteTime = remote?.updated_at ? Date.parse(remote.updated_at) : 0;
+      const localTime = localMeta.updatedAt ? Date.parse(localMeta.updatedAt) : 0;
 
-    window.cloudSync = { pushNow, pullAndMerge };
-
-    authForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      bridge.setAuthError('');
-      if (!supabase) {
-        bridge.setAuthError('코드의 SUPABASE_URL과 SUPABASE_ANON_KEY를 먼저 교체하세요.');
-        return;
+      if (remote && remote.payload && remoteTime >= localTime) {
+        bridge.applySnapshot?.(remote.payload);
+        try {
+          localStorage.setItem('chess_opening_dark_dual_v4', JSON.stringify(remote.payload));
+        } catch (_) {}
+        bridge.setMeta?.(remote.updated_at);
+        setSyncStateSafe('ok', remote.updated_at);
+        if (notify) toastSafe('클라우드 최신본 반영됨');
+      } else {
+        await pushNow();
+        if (notify) toastSafe('로컬 변경사항 업로드됨');
       }
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: authEmail.value.trim(),
-        password: authPass.value
-      });
-      if (error) {
-        bridge.setAuthError(error.message || '로그인 실패');
-        return;
-      }
-      currentUser = data.user;
-      bridge.setUser(currentUser);
-      authPass.value = '';
-      await pullAndMerge(true);
-      bridge.closeAuthModal();
-    });
+    } catch (err) {
+      console.warn('Supabase 동기화 실패:', err);
+      setSyncStateSafe('err');
+      setAuthErrorSafe(err.message || '동기화 중 오류가 발생했습니다.');
+    }
+  }
 
-    btnSyncNow.addEventListener('click', async () => {
-      bridge.setAuthError('');
-      await pullAndMerge(true);
-    });
+  window.cloudSync = { pushNow, pullAndMerge };
 
-    btnLogout.addEventListener('click', async () => {
-      if (!supabase) return;
-      await supabase.auth.signOut();
-      currentUser = null;
-      bridge.setUser(null);
-      bridge.toast('로그아웃됨');
+  authForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setAuthErrorSafe('');
+    if (!supabase) {
+      setAuthErrorSafe('코드의 SUPABASE_URL과 SUPABASE_ANON_KEY를 먼저 교체하세요.');
+      return;
+    }
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: authEmail.value.trim(),
+      password: authPass.value
     });
+    if (error) {
+      setAuthErrorSafe(error.message || '로그인 실패');
+      return;
+    }
+    currentUser = data.user;
+    setUserSafe(currentUser);
+    authPass.value = '';
+    await pullAndMerge(true);
+    closeAuthModalSafe();
+  });
 
-    if (supabase) {
-      const { data: { session } } = await supabase.auth.getSession();
-      currentUser = session?.user || null;
-      bridge.setUser(currentUser);
+  btnSyncNow?.addEventListener('click', async () => {
+    setAuthErrorSafe('');
+    await pullAndMerge(true);
+  });
+
+  btnLogout?.addEventListener('click', async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    currentUser = null;
+    setUserSafe(null);
+    toastSafe('로그아웃됨');
+  });
+
+  async function initAuthSync() {
+    if (!supabase) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    currentUser = session?.user || null;
+    setUserSafe(currentUser);
+    if (currentUser) pullAndMerge(false);
+
+    supabase.auth.onAuthStateChange((_event, sessionNext) => {
+      currentUser = sessionNext?.user || null;
+      setUserSafe(currentUser);
       if (currentUser) pullAndMerge(false);
+    });
+  }
 
-      supabase.auth.onAuthStateChange((_event, sessionNext) => {
-        currentUser = sessionNext?.user || null;
-        bridge.setUser(currentUser);
-        if (currentUser) pullAndMerge(false);
-      });
-    }
-  </script>
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', initAuthSync, { once: true });
+  } else {
+    initAuthSync();
+  }
+</script>
+
 </body>
 </html>
