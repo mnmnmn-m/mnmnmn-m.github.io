@@ -2,11 +2,11 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0" />
   <title>체스 오프닝 트리</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
   <style>
-    *{box-sizing:border-box;user-select:none}
+    *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
     html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0f1117;color:#f1f5f9;font-family:'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;font-size:12px}
     button,input,textarea{font-family:inherit;color:inherit}
     input,textarea{user-select:text}
@@ -52,23 +52,25 @@
     .btn-merge.on .dot,.btn-sync.ok .dot{background:#34d399}
     .btn-sync.err .dot{background:#fb7185}
 
-    /* 캔버스 */
+    /* 캔버스 (해상도/선명도를 위해 will-change 제거) */
     #vp{position:relative;width:100vw;height:100vh;overflow:hidden;background:#0f1117;cursor:grab}
     #vp.pan{cursor:grabbing}
     #vp.sel{cursor:crosshair}
     #vp.busy #nodes,#vp.busy #labels{pointer-events:none}
-    #world{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
-    #edges{position:absolute;top:0;left:0;overflow:visible;pointer-events:none}
+    #world{position:absolute;top:0;left:0;transform-origin:0 0}
+    #edges{position:absolute;top:0;left:0;overflow:visible;pointer-events:none;shape-rendering:geometricPrecision}
+    #edge-paths path.edge-hit{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
+    #edge-paths path.edge-vis{fill:none;pointer-events:none}
     #marquee{position:absolute;z-index:25;display:none;border:1px solid #60a5fa;background:rgba(59,130,246,.16);pointer-events:none}
 
     /* 보드 노드 (정확히 240×266px, GPU translate3d 위치 지정) */
-    .node{position:absolute;top:0;left:0;width:240px;height:266px;display:flex;flex-direction:column;background:#181b24;border:2px solid #2a2f3d;border-radius:12px;contain:layout style paint;z-index:10}
+    .node{position:absolute;top:0;left:0;width:240px;height:266px;display:flex;flex-direction:column;background:#181b24;border:2px solid #2a2f3d;border-radius:12px;z-index:10}
     .node:hover{border-color:#475569;z-index:20}
     .node.msel{border-color:#34d399;z-index:25}
     .node.sel{border-color:#3b82f6;z-index:30}
     .node.culled{display:none}
 
-    .nhdr{height:30px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:#141720;border-bottom:1px solid #262b3b;border-radius:10px 10px 0 0;cursor:move}
+    .nhdr{height:30px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:#141720;border-bottom:1px solid #262b3b;border-radius:10px 10px 0 0;cursor:move;touch-action:none}
     .nhdr-l{display:flex;align-items:center;gap:6px;min-width:0}
     .tdot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
     .tdot.w{background:#f1f5f9;border:1px solid #94a3b8}
@@ -80,7 +82,7 @@
     /* 8×8 체스판 */
     .bwrap{flex:1;display:flex;align-items:center;justify-content:center}
     .grid{display:grid;grid-template-columns:repeat(8,27px);grid-template-rows:repeat(8,27px);width:216px;height:216px;box-sizing:content-box;border:1px solid #334155;border-radius:6px;overflow:hidden}
-    .sq{position:relative;width:27px;height:27px;background-repeat:no-repeat;background-position:center;background-size:88% 88%;cursor:pointer}
+    .sq{position:relative;width:27px;height:27px;background-repeat:no-repeat;background-position:center;background-size:88% 88%;cursor:pointer;image-rendering:-webkit-optimize-contrast}
     .sq.l{background-color:#b7c0d8}
     .sq.d{background-color:#5d6b8a}
     .sq.lm.l{background-color:#d9d078}
@@ -109,7 +111,7 @@
     .sq.bK{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 45 45'%3E%3Cg fill='none' stroke='%23090b10' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22.5 11.63V6M20 8h5'/%3E%3Cpath d='M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5' fill='%23181c26' stroke-linecap='butt'/%3E%3Cpath d='M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z' fill='%23181c26'/%3E%3Cpath d='M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0' stroke='%23e2e8f0' stroke-width='1.2'/%3E%3C/g%3E%3C/svg%3E")}
 
     /* 간선 배지 */
-    .badge{position:absolute;top:0;left:0;min-width:92px;padding:6px 11px;border-radius:9px;background:#1a1f2c;border:2px solid #3b445e;color:#f1f5f9;display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;cursor:pointer;z-index:16;contain:layout style paint}
+    .badge{position:absolute;top:0;left:0;min-width:92px;padding:6px 11px;border-radius:9px;background:#1a1f2c;border:2px solid #3b445e;color:#f1f5f9;display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;cursor:pointer;z-index:16}
     .badge:hover{border-color:#94a3b8;z-index:26}
     .badge.sel{border-color:#3b82f6;z-index:28}
     .badge.culled{display:none}
@@ -339,7 +341,7 @@
       selNode: 'root',
       selNodes: new Set(['root']),
       selEdge: null,
-      vp: { x: 80, y: 120, s: 0.92 },
+      vp: { x: 80, y: 120, s: 1 },
       hasVp: false,
       merge: false,
       eById: new Map(),
@@ -633,7 +635,9 @@
       const mx = Math.round(0.125 * sx + 0.375 * (sx + cx) + 0.375 * (ex - cx) + 0.125 * ex);
       const my = Math.round(0.5 * (sy + ey));
 
-      en.p.setAttribute('d', `M${sx} ${sy} C${sx + cx} ${sy},${ex - cx} ${ey},${ex} ${ey}`);
+      const d = `M${sx} ${sy} C${sx + cx} ${sy},${ex - cx} ${ey},${ex} ${ey}`;
+      en.p.setAttribute('d', d);
+      en.hit.setAttribute('d', d);
       en.b.style.transform = `translate3d(${mx}px,${my}px,0) translate(-50%,-50%)`;
       en.minX = Math.min(sx, ex, mx - 80);
       en.maxX = Math.max(sx, ex, mx + 80);
@@ -662,14 +666,22 @@
     function mountEdge(edge, pTarget = pathsEl, lTarget = labelsEl) {
       const t = tree();
       if (!t.nodes[edge.from] || !t.nodes[edge.to]) return;
+      const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      hit.setAttribute('class', 'edge-hit');
+      hit.dataset.eid = edge.id;
+
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      p.setAttribute('fill', 'none');
+      p.setAttribute('class', 'edge-vis');
+      p.dataset.eid = edge.id;
+
       const b = document.createElement('div');
       b.className = 'badge';
       b.dataset.eid = edge.id;
+
+      pTarget.appendChild(hit);
       pTarget.appendChild(p);
       lTarget.appendChild(b);
-      edgeEls.set(edge.id, { p, b, culled: false, minX: 0, maxX: 0, minY: 0, maxY: 0 });
+      edgeEls.set(edge.id, { p, hit, b, culled: false, minX: 0, maxX: 0, minY: 0, maxY: 0 });
       updateEdgeGeom(edge);
       updateEdgeBadge(edge);
       setEdgeSelected(edge, edge.id === t.selEdge);
@@ -855,6 +867,7 @@
           en.culled = off;
           en.b.classList.toggle('culled', off);
           en.p.style.display = off ? 'none' : '';
+          en.hit.style.display = off ? 'none' : '';
         }
       });
     }
@@ -1137,6 +1150,7 @@
       edgeEls.forEach((en, eid) => {
         if (!t.eById.has(eid)) {
           en.p.remove();
+          en.hit.remove();
           en.b.remove();
           edgeEls.delete(eid);
         }
@@ -1153,10 +1167,12 @@
       const t = tree();
       const n = t.nodes[nodeId];
       if (!n) return;
-      const rw = app.inspOpen ? 310 : 0;
+      const isMobile = window.innerWidth <= 768;
+      const rw = (!isMobile && app.inspOpen) ? 310 : 0;
+      const bh = (isMobile && app.inspOpen) ? window.innerHeight * 0.21 : 0;
       const s = t.vp.s;
       t.vp.x = Math.round((window.innerWidth - rw) * 0.5 - (n.x + NW * 0.5) * s);
-      t.vp.y = Math.round(window.innerHeight * 0.5 - (n.y + NH * 0.5) * s);
+      t.vp.y = Math.round((window.innerHeight - bh) * 0.5 - (n.y + NH * 0.5) * s);
       t.hasVp = true;
       applyVp();
     }
@@ -1173,7 +1189,8 @@
         if (n.x + NW > maxX) maxX = n.x + NW;
         if (n.y + NH > maxY) maxY = n.y + NH;
       }
-      const rw = app.inspOpen ? 320 : 24;
+      const isMobile = window.innerWidth <= 768;
+      const rw = (!isMobile && app.inspOpen) ? 320 : 24;
       const aw = Math.max(260, window.innerWidth - rw);
       const ah = Math.max(260, window.innerHeight - 90);
       const pad = 56;
@@ -1318,6 +1335,39 @@
     function bindEvents() {
       let pan = null, marq = null, panRaf = 0;
 
+      function startNodeDrag(nid, clientX, clientY) {
+        const t = tree();
+        const node = t.nodes[nid];
+        if (!node) return;
+
+        const multi = t.selNodes.has(nid) && t.selNodes.size > 1;
+        const list = multi ? Array.from(t.selNodes, id => t.nodes[id]).filter(Boolean) : [node];
+        const edgeSet = new Set();
+        for (let i = 0; i < list.length; i++) {
+          const id = list[i].id;
+          const ks = t.kids.get(id) || [], ps = t.pars.get(id) || [];
+          for (let j = 0; j < ks.length; j++) edgeSet.add(ks[j]);
+          for (let j = 0; j < ps.length; j++) edgeSet.add(ps[j]);
+        }
+
+        app.drag = {
+          items: list.map(n => ({ n, sx: n.x, sy: n.y })),
+          edges: Array.from(edgeSet),
+          mx: clientX, my: clientY, raf: 0
+        };
+        vpEl.classList.add('busy');
+
+        if (multi) {
+          t.selNode = nid;
+          const ie = getInEdge(nid, t);
+          t.selEdge = ie ? ie.id : null;
+          syncSelUI();
+          updateInsp();
+        } else {
+          selectNode(nid);
+        }
+      }
+
       nodesEl.addEventListener('click', (e) => {
         const el = e.target;
         if (!(el instanceof Element)) return;
@@ -1336,37 +1386,21 @@
         const hdr = el.closest('.nhdr');
         if (!hdr) return;
         e.stopPropagation();
+        startNodeDrag(hdr.dataset.nid, e.clientX, e.clientY);
+      });
 
-        const t = tree();
-        const nid = hdr.dataset.nid;
-        const node = t.nodes[nid];
-        if (!node) return;
-
-        const multi = t.selNodes.has(nid) && t.selNodes.size > 1;
-        const list = multi ? Array.from(t.selNodes, id => t.nodes[id]).filter(Boolean) : [node];
-        const edgeSet = new Set();
-        for (let i = 0; i < list.length; i++) {
-          const id = list[i].id;
-          const ks = t.kids.get(id) || [], ps = t.pars.get(id) || [];
-          for (let j = 0; j < ks.length; j++) edgeSet.add(ks[j]);
-          for (let j = 0; j < ps.length; j++) edgeSet.add(ps[j]);
-        }
-
-        app.drag = {
-          items: list.map(n => ({ n, sx: n.x, sy: n.y })),
-          edges: Array.from(edgeSet),
-          mx: e.clientX, my: e.clientY, raf: 0
-        };
-        vpEl.classList.add('busy');
-
-        if (multi) {
-          t.selNode = nid;
-          const ie = getInEdge(nid, t);
-          t.selEdge = ie ? ie.id : null;
-          syncSelUI();
-          updateInsp();
-        } else {
-          selectNode(nid);
+      // 화살표(SVG 간선) 클릭 시 끝 보드로 이동
+      pathsEl.addEventListener('click', (e) => {
+        const el = e.target;
+        if (!(el instanceof Element)) return;
+        const p = el.closest('path[data-eid]');
+        if (!p) return;
+        e.stopPropagation();
+        const ed = tree().eById.get(p.dataset.eid);
+        if (ed) {
+          selectNode(ed.to, ed.id, true);
+          centerOn(ed.to);
+          scheduleSave();
         }
       });
 
@@ -1377,7 +1411,11 @@
         if (!b) return;
         e.stopPropagation();
         const ed = tree().eById.get(b.dataset.eid);
-        if (ed) selectNode(ed.to, ed.id, true);
+        if (ed) {
+          selectNode(ed.to, ed.id, true);
+          centerOn(ed.to);
+          scheduleSave();
+        }
       });
 
       $('i-line').addEventListener('click', (e) => {
@@ -1406,7 +1444,7 @@
       vpEl.addEventListener('mousedown', (e) => {
         if (e.button === 0) {
           const el = e.target;
-          if (!(el instanceof Element) || el.closest('.node,.badge')) return;
+          if (!(el instanceof Element) || el.closest('.node,.badge,path[data-eid]')) return;
           marq = { sx: e.clientX, sy: e.clientY, moved: false };
           setPick(null);
           e.preventDefault();
@@ -1419,7 +1457,7 @@
       });
       vpEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
-      // 한 손가락 팬 + 두 손가락 월드 좌표 기준 핀치 줌
+      // 휴대폰: 보드 드래그 + 한 손가락 팬 + 두 손가락 핀치 줌
       let tPan = null;
       let pinch = null;
 
@@ -1451,9 +1489,16 @@
         }
 
         if (e.touches.length === 1 && !pinch) {
-          if (el instanceof Element && el.closest('.node,.badge')) return;
-          const vp = tree().vp;
           const t0 = e.touches[0];
+          const hdr = el instanceof Element ? el.closest('.nhdr') : null;
+          if (hdr) {
+            e.preventDefault();
+            e.stopPropagation();
+            startNodeDrag(hdr.dataset.nid, t0.clientX, t0.clientY);
+            return;
+          }
+          if (el instanceof Element && el.closest('.node,.badge,path[data-eid]')) return;
+          const vp = tree().vp;
           tPan = { sx: t0.clientX, sy: t0.clientY, ox: vp.x, oy: vp.y, moved: false };
         }
       }, { passive: false });
@@ -1473,6 +1518,29 @@
           return;
         }
 
+        if (app.drag && e.touches.length === 1) {
+          e.preventDefault();
+          const t0 = e.touches[0];
+          const d = app.drag;
+          const s = tree().vp.s;
+          const dx = Math.round((t0.clientX - d.mx) / s);
+          const dy = Math.round((t0.clientY - d.my) / s);
+          for (let i = 0; i < d.items.length; i++) {
+            d.items[i].n.x = d.items[i].sx + dx;
+            d.items[i].n.y = d.items[i].sy + dy;
+          }
+          if (!d.raf) d.raf = requestAnimationFrame(() => {
+            d.raf = 0;
+            for (let i = 0; i < d.items.length; i++) {
+              const n = d.items[i].n;
+              const en = nodeEls.get(n.id);
+              if (en) en.el.style.transform = `translate3d(${n.x}px,${n.y}px,0)`;
+            }
+            for (let i = 0; i < d.edges.length; i++) updateEdgeGeom(d.edges[i]);
+          });
+          return;
+        }
+
         if (!tPan || e.touches.length !== 1) return;
         const t0 = e.touches[0];
         const dx = t0.clientX - tPan.sx;
@@ -1488,6 +1556,19 @@
       }, { passive: false });
 
       vpEl.addEventListener('touchend', (e) => {
+        if (app.drag && e.touches.length === 0) {
+          const d = app.drag; app.drag = null;
+          if (d.raf) cancelAnimationFrame(d.raf);
+          for (let i = 0; i < d.items.length; i++) {
+            const n = d.items[i].n;
+            const en = nodeEls.get(n.id);
+            if (en) en.el.style.transform = `translate3d(${n.x}px,${n.y}px,0)`;
+          }
+          for (let i = 0; i < d.edges.length; i++) updateEdgeGeom(d.edges[i]);
+          vpEl.classList.remove('busy');
+          scheduleCull(true);
+          scheduleSave();
+        }
         if (e.touches.length === 0) {
           pinch = null;
           tPan = null;
@@ -1885,6 +1966,6 @@
   } else {
     initAuthSync();
   }
-</script>
+  </script>
 </body>
 </html>
